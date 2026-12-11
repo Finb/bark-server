@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -57,6 +58,7 @@ func setupGenericMCPServer() *server.StreamableHTTPServer {
 		// Disable SSE streaming to avoid long-lived server->client connections on this deployment path.
 		server.WithDisableStreaming(true),
 		server.WithSessionIdleTTL(mcpSessionIdleTTL),
+		server.WithStreamableHTTPLogger(slog.New(slog.DiscardHandler)),
 	)
 }
 
@@ -71,6 +73,7 @@ func setupSpecificMCPServer() *server.StreamableHTTPServer {
 		// Disable SSE streaming to avoid long-lived server->client connections on this deployment path.
 		server.WithDisableStreaming(true),
 		server.WithSessionIdleTTL(mcpSessionIdleTTL),
+		server.WithStreamableHTTPLogger(slog.New(slog.DiscardHandler)),
 	)
 }
 
