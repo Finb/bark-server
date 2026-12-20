@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	fibercors "github.com/gofiber/fiber/v2/middleware/cors"
 	fiberlogger "github.com/gofiber/fiber/v2/middleware/logger"
 	fiberrecover "github.com/gofiber/fiber/v2/middleware/recover"
 
@@ -68,6 +69,9 @@ func registerRouteWithWeight(name string, weight int, f func(router fiber.Router
 
 func routerSetup(router fiber.Router) {
 	routerOnce.Do(func() {
+		// CORS must run before every route so that browser preflight (OPTIONS) requests
+		// are answered with 204 instead of hitting a route that does not exist (405).
+		router.Use(corsMiddleware())
 		router.Use(fiberlogger.New(fiberlogger.Config{
 			Format:     "${time}     INFO    ${ip} -> [${status}] ${method} ${latency} ${route} => ${url} ${body}\n",
 			TimeFormat: "2006-01-02 15:04:05",
@@ -80,6 +84,18 @@ func routerSetup(router fiber.Router) {
 			logger.Infof("load route [%s] success...", r.Name)
 		}
 	})
+}
+
+// corsMiddleware enables Cross-Origin Resource Sharing for all routes.
+//
+// The device key is the only credential of the push API and is supplied by the
+// caller itself (URL path, query or JSON body); no cookie or ambient authority is
+// involved. Allowing any origin therefore exposes nothing a caller does not already
+// have, and matches the public api.day.app, whose CORS headers are added by the
+// operator's reverse proxy. The middleware answers preflight requests with 204 and
+// leaves requests without an Origin header untouched.
+func corsMiddleware() fiber.Handler {
+	return fibercors.New()
 }
 
 // for the fast return success result
