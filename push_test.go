@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"io"
+	"os"
 
 	"github.com/finb/bark-server/v2/database"
 	"github.com/gofiber/fiber/v2"
@@ -15,9 +16,12 @@ import (
 
 // Before running the tests, a valid deviceToken must be set. Otherwise, the tests will fail.
 const (
-	deviceToken = ""
-	key         = "MemoryBaseKey"
+	key = "MemoryBaseKey"
 )
+
+// deviceToken must be set before running the tests, otherwise the tests will fail.
+// It can be provided through the BARK_TEST_DEVICE_TOKEN environment variable.
+var deviceToken = os.Getenv("BARK_TEST_DEVICE_TOKEN")
 
 var app *fiber.App
 
@@ -297,6 +301,7 @@ func Endpoint(t *testing.T, tc []APITestCase) {
 	for _, tt := range tc {
 		t.Run(tt.Name, func(t *testing.T) {
 			req, _ := http.NewRequest(tt.Method, tt.URL, bytes.NewBufferString(tt.Body))
+			req.Host = "localhost" // fasthttp rejects requests without a Host header
 			if tt.IsJson {
 				req.Header.Set("Content-Type", "application/json")
 			} else {
