@@ -293,6 +293,7 @@ func NewServer() *fiber.App {
 		},
 	})
 
+	fiberApp.Use(corsMiddleware())
 	routerSetup(fiberApp)
 	return fiberApp
 }

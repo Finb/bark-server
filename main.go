@@ -94,6 +94,9 @@ func customErrorHandler(c *fiber.Ctx, err error) error {
 // authentication and routes
 func setupRouter(c *cli.Context, fiberApp *fiber.App) {
 	fiberRouter := fiberApp.Group(c.String("url-prefix"))
+	// CORS must run before Basic Auth: browsers do not attach Authorization to
+	// preflight requests, so auth would otherwise answer them with 418.
+	fiberRouter.Use(corsMiddleware())
 	routerAuth(c.String("user"), c.String("password"), fiberRouter, c.String("url-prefix"))
 	routerSetup(fiberRouter)
 }
