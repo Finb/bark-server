@@ -93,15 +93,25 @@ func BuildLiveActivityPayload(msg *LiveActivityMessage) ([]byte, error) {
 		aps["attributes"] = map[string]interface{}{
 			"style": msg.Style,
 		}
-		if msg.Title != "" {
-			aps["alert"] = map[string]interface{}{
-				"title": msg.Title,
-				"body":  msg.Subtitle,
-			}
+		alertTitle := msg.Title
+		if alertTitle == "" {
+			alertTitle = "Bark"
+		}
+		aps["alert"] = map[string]interface{}{
+			"title": alertTitle,
+			"body":  msg.Subtitle,
 		}
 	case "end":
 		if msg.DismissalDate > 0 {
 			aps["dismissal-date"] = msg.DismissalDate
+		}
+	}
+
+	if msg.Event == "start" || msg.Event == "update" {
+		if msg.EndAt > 0 {
+			aps["stale-date"] = msg.EndAt + 60
+		} else {
+			aps["stale-date"] = time.Now().Unix() + 900
 		}
 	}
 

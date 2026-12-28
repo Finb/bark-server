@@ -3,6 +3,7 @@ package apns
 import (
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/sideshow/apns2"
 )
@@ -91,15 +92,29 @@ func TestLiveActivityPayloadStart(t *testing.T) {
 		t.Fatalf("unexpected alert content: %v", alert)
 	}
 
-	// Empty title must omit alert
+	// F1: start with endAt must set stale-date = endAt + 60
+	staleDate, ok := aps["stale-date"].(float64)
+	if !ok {
+		t.Fatalf("expected stale-date for start event, got %v", aps["stale-date"])
+	}
+	if staleDate != float64(1700003660) {
+		t.Fatalf("expected stale-date %d, got %v", 1700003660, aps["stale-date"])
+	}
+
+	// Empty title must still include alert with default title "Bark"
 	msg.Title = ""
+	msg.Subtitle = "Fallback body"
 	raw, err = BuildLiveActivityPayload(msg)
 	if err != nil {
 		t.Fatalf("BuildLiveActivityPayload error: %v", err)
 	}
 	aps = getLiveAPS(t, decodeLivePayload(t, raw))
-	if _, exists := aps["alert"]; exists {
-		t.Fatalf("alert must be omitted when title is empty: %v", aps)
+	alert, ok = aps["alert"].(map[string]interface{})
+	if !ok {
+		t.Fatalf("expected alert when title is empty, got %v", aps["alert"])
+	}
+	if alert["title"] != "Bark" || alert["body"] != "Fallback body" {
+		t.Fatalf("unexpected default alert content: %v", alert)
 	}
 
 	// Custom attributes type override on message
@@ -114,11 +129,41 @@ func TestLiveActivityPayloadStart(t *testing.T) {
 	}
 }
 
+func TestLiveActivityPayloadStartStaleDateWithoutEndAt(t *testing.T) {
+	msg := &LiveActivityMessage{
+		Token: "abcdef0123456789",
+		Event: "start",
+		Style: "timer",
+		Title: "Timer",
+		// EndAt intentionally 0
+	}
+
+	before := time.Now().Unix()
+	raw, err := BuildLiveActivityPayload(msg)
+	if err != nil {
+		t.Fatalf("BuildLiveActivityPayload error: %v", err)
+	}
+	after := time.Now().Unix()
+
+	aps := getLiveAPS(t, decodeLivePayload(t, raw))
+	staleDate, ok := aps["stale-date"].(float64)
+	if !ok {
+		t.Fatalf("expected stale-date for start event, got %v", aps["stale-date"])
+	}
+	got := int64(staleDate)
+	min := before + 900
+	max := after + 900
+	if got < min || got > max {
+		t.Fatalf("expected stale-date in range [%d, %d], got %d", min, max, got)
+	}
+}
+
 func TestLiveActivityPayloadUpdate(t *testing.T) {
 	msg := &LiveActivityMessage{
 		Token: "abcdef0123456789",
 		Event: "update",
-		// All other fields left zero-value to verify zero values are serialized
+		EndAt: 1700003600,
+		// Other fields left zero-value to verify zero values are serialized
 	}
 	raw, err := BuildLiveActivityPayload(msg)
 	if err != nil {
@@ -133,8 +178,8 @@ func TestLiveActivityPayloadUpdate(t *testing.T) {
 	if cs["title"] != "" || cs["subtitle"] != "" || cs["emoji"] != "" {
 		t.Fatalf("expected zero-value strings in content-state: %v", cs)
 	}
-	if cs["progress"] != float64(0) || cs["startAt"] != float64(0) || cs["endAt"] != float64(0) {
-		t.Fatalf("expected zero-value numbers in content-state: %v", cs)
+	if cs["progress"] != float64(0) || cs["startAt"] != float64(0) || cs["endAt"] != float64(1700003600) {
+		t.Fatalf("unexpected content-state numbers: %v", cs)
 	}
 	if _, exists := aps["attributes"]; exists {
 		t.Fatalf("update payload must not contain attributes")
@@ -147,6 +192,15 @@ func TestLiveActivityPayloadUpdate(t *testing.T) {
 	}
 	if _, exists := aps["dismissal-date"]; exists {
 		t.Fatalf("update payload must not contain dismissal-date")
+	}
+
+	// F1: update with endAt must set stale-date = endAt + 60
+	staleDate, ok := aps["stale-date"].(float64)
+	if !ok {
+		t.Fatalf("expected stale-date for update event, got %v", aps["stale-date"])
+	}
+	if staleDate != float64(1700003660) {
+		t.Fatalf("expected stale-date %d, got %v", 1700003660, aps["stale-date"])
 	}
 }
 
@@ -172,6 +226,10 @@ func TestLiveActivityPayloadEnd(t *testing.T) {
 	if _, exists := aps["attributes"]; exists {
 		t.Fatalf("end payload must not contain attributes")
 	}
+	// F1: end must not contain stale-date
+	if _, exists := aps["stale-date"]; exists {
+		t.Fatalf("end payload must not contain stale-date")
+	}
 
 	// Without dismissal date
 	msg.DismissalDate = 0
@@ -182,6 +240,9 @@ func TestLiveActivityPayloadEnd(t *testing.T) {
 	aps = getLiveAPS(t, decodeLivePayload(t, raw))
 	if _, exists := aps["dismissal-date"]; exists {
 		t.Fatalf("dismissal-date must be omitted when 0")
+	}
+	if _, exists := aps["stale-date"]; exists {
+		t.Fatalf("end payload must not contain stale-date when dismissal-date omitted")
 	}
 }
 
