@@ -65,8 +65,43 @@ task linux_amd64_v3
 
 Just run the server with `-dsn=user:pass@tcp(mysql_host)/bark`, it will use MySQL instead of file database Bbolt
 
+## Live Activity (Lock Screen / Dynamic Island)
+
+This fork adds iOS Live Activity pushes on top of regular Bark pushes:
+
+- `POST /register/live` — register a device's push-to-start token and/or activity update token
+- `POST /live/start` — start a Live Activity (APNs `event=start`, push-to-start, iOS 17.2+)
+- `POST /live/update` — update its content (APNs `event=update`)
+- `POST /live/end` — end it (APNs `event=end`)
+
+Four built-in styles are supported: `progress`, `timer`, `text`, `countdown`.
+
+Quick example:
+
+```sh
+curl -X POST http://127.0.0.1:8080/live/start \
+  -H 'Content-Type: application/json' \
+  -d '{"device_key":"<device_key>","style":"progress","title":"Uploading","subtitle":"3 / 10","progress":0.3}'
+```
+
+APNs configuration (auth key `.p8`, Key ID, Team ID, Bundle ID), request/response
+examples, style fields, iOS 17.2+ limitations and local build/test instructions are
+documented in [docs/LIVE_ACTIVITY.md](docs/LIVE_ACTIVITY.md).
+
+Relevant flags / environment variables:
+
+| Flag | Environment variable | Default | Description |
+| --- | --- | --- | --- |
+| `--live-bundle-id` | `BARK_LIVE_BUNDLE_ID` | `me.fin.bark` | App bundle ID used as `<bundleID>.push-type.liveactivity` topic |
+| `--live-attributes-type` | `BARK_LIVE_ATTRIBUTES_TYPE` | `LiveActivityAttributes` | Activity attributes type name, must match the App |
+
+The APNs auth key, Key ID and Team ID are compile-time constants in `apns/apns_certs.go`
+(`apnsPrivateKey`) and `apns/apns.go` (`keyID`, `teamID`) — replace them with your own
+before pushing to real devices.
+
 ## Others
 
 * [API_V2.md](docs/API_V2.md).
 * [MCP.md](docs/MCP.md).
+* [LIVE_ACTIVITY.md](docs/LIVE_ACTIVITY.md).
 
