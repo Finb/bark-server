@@ -16,6 +16,9 @@ import (
 // Maximum number of batch pushes allowed, -1 means no limit
 var maxBatchPushCount = -1
 
+// sendPush is a variable so tests can stub APNs delivery without network access.
+var sendPush = apns.Push
+
 func init() {
 	// V2 API
 	registerRoute("push", func(router fiber.Router) {
@@ -264,7 +267,7 @@ func push(params map[string]interface{}) (int, error) {
 	msg.DeviceToken = deviceRecord.Token
 	msg.DeviceType = deviceRecord.Type
 
-	code, err := apns.Push(&msg)
+	code, err := sendPush(&msg)
 
 	// Invalid token, delete it from database.
 	if code == 410 || (code == 400 && strings.Contains(err.Error(), "BadDeviceToken")) {

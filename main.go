@@ -46,6 +46,7 @@ func main() {
 	}
 }
 func runServer(c *cli.Context) error {
+	apns.SetLiveActivityConfig(c.String("live-bundle-id"), c.String("live-attributes-type"))
 	network := determineNetwork(c)
 	fiberApp := createFiberApp(c, network)
 	setupRouter(c, fiberApp)
@@ -296,6 +297,26 @@ func getAppFlags() []cli.Flag {
 			EnvVars: []string{"BARK_SERVER_MAX_APNS_CLIENT_COUNT"},
 			Value:   1,
 			Action:  func(ctx *cli.Context, v int) error { return apns.ReCreateAPNS(v) },
+		},
+		&cli.StringFlag{
+			Name:    "live-bundle-id",
+			Usage:   "Bundle ID for Live Activity push notifications",
+			EnvVars: []string{"BARK_LIVE_BUNDLE_ID"},
+			Value:   "me.fin.bark",
+			Action: func(ctx *cli.Context, v string) error {
+				apns.SetLiveActivityConfig(ctx.String("live-bundle-id"), ctx.String("live-attributes-type"))
+				return nil
+			},
+		},
+		&cli.StringFlag{
+			Name:    "live-attributes-type",
+			Usage:   "Attributes type for Live Activity push notifications",
+			EnvVars: []string{"BARK_LIVE_ATTRIBUTES_TYPE"},
+			Value:   "LiveActivityAttributes",
+			Action: func(ctx *cli.Context, v string) error {
+				apns.SetLiveActivityConfig(ctx.String("live-bundle-id"), ctx.String("live-attributes-type"))
+				return nil
+			},
 		},
 		&cli.IntFlag{
 			Name:    "concurrency",

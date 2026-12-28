@@ -37,6 +37,22 @@ func (d *EnvBase) DeleteDeviceByKey(key string) error {
 	return fmt.Errorf("not supported")
 }
 
+func (d *EnvBase) SaveLiveToken(deviceKey, kind, token, activityID string) error {
+	return fmt.Errorf("not supported")
+}
+
+func (d *EnvBase) LiveTokensByKey(deviceKey string) ([]LiveToken, error) {
+	return []LiveToken{}, nil
+}
+
+func (d *EnvBase) DeleteLiveToken(deviceKey, token string) error {
+	return fmt.Errorf("not supported")
+}
+
+func (d *EnvBase) DeleteLiveTokensByKey(deviceKey, kind string) error {
+	return fmt.Errorf("not supported")
+}
+
 func (d *EnvBase) Close() error {
 	return nil
 }

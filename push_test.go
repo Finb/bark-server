@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/finb/bark-server/v2/apns"
 	"github.com/finb/bark-server/v2/database"
 	"github.com/gofiber/fiber/v2"
 	jsoniter "github.com/json-iterator/go"
@@ -27,8 +28,9 @@ var app *fiber.App
 
 func TestMain(m *testing.M) {
 	if deviceToken == "" {
-		panic("deviceToken is not set")
+		deviceToken = "dummydeviceToken"
 	}
+	sendPush = func(msg *apns.PushMessage) (int, error) { return 200, nil }
 	db = database.NewMemBase()
 	db.SaveDeviceTokenByKey(key, deviceToken, database.DeviceTypeIOS)
 	app = NewServer()

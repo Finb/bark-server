@@ -36,6 +36,19 @@ const (
 		"ALTER TABLE `devices` " +
 		"ADD COLUMN `device_type` VARCHAR(20) NOT NULL DEFAULT 'ios', " +
 		"ADD COLUMN `updated_at` BIGINT NOT NULL DEFAULT 0"
+
+	liveTokenSchema = "" +
+		"CREATE TABLE IF NOT EXISTS `live_tokens` (" +
+		"    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT," +
+		"    `device_key` VARCHAR(255) NOT NULL," +
+		"    `kind` VARCHAR(32) NOT NULL," +
+		"    `token` VARCHAR(255) NOT NULL," +
+		"    `activity_id` VARCHAR(255) NOT NULL DEFAULT ''," +
+		"    `updated_at` BIGINT NOT NULL DEFAULT 0," +
+		"    PRIMARY KEY (`id`)," +
+		"    UNIQUE KEY `uni_device_token` (`device_key`, `token`)," +
+		"    KEY `idx_device_kind` (`device_key`, `kind`)" +
+		") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
 )
 
 func NewMySQL(dsn string) Database {
@@ -47,6 +60,11 @@ func NewMySQL(dsn string) Database {
 	_, err = db.Exec(dbSchema)
 	if err != nil {
 		logger.Fatalf("failed to init database schema(%s): %v", dbSchema, err)
+	}
+
+	_, err = db.Exec(liveTokenSchema)
+	if err != nil {
+		logger.Fatalf("failed to init database schema(%s): %v", liveTokenSchema, err)
 	}
 
 	migrateMySQLDevice(db)
@@ -158,6 +176,83 @@ func (d *MySQL) SaveDeviceTokenByKey(key, token, deviceType string) (string, err
 
 func (d *MySQL) DeleteDeviceByKey(key string) error {
 	_, err := mysqlDB.Exec("DELETE FROM `devices` WHERE `key`=?", key)
+	return err
+}
+
+// SaveLiveToken saves a push-to-start or activity token for a device.
+func (d *MySQL) SaveLiveToken(deviceKey, kind, token, activityID string) error {
+	now := time.Now().Unix()
+
+	if kind == LiveTokenKindPushToStart {
+		tx, err := mysqlDB.Begin()
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback()
+
+		if _, err := tx.Exec("DELETE FROM `live_tokens` WHERE `device_key`=? AND `kind`=?", deviceKey, kind); err != nil {
+			return err
+		}
+		if _, err := tx.Exec("INSERT INTO `live_tokens` (`device_key`, `kind`, `token`, `activity_id`, `updated_at`) VALUES (?,?,?,?,?)", deviceKey, kind, token, activityID, now); err != nil {
+			return err
+		}
+		return tx.Commit()
+	}
+
+	if _, err := mysqlDB.Exec(
+		"INSERT INTO `live_tokens` (`device_key`, `kind`, `token`, `activity_id`, `updated_at`) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE `kind`=?, `activity_id`=?, `updated_at`=?",
+		deviceKey, kind, token, activityID, now, kind, activityID, now,
+	); err != nil {
+		return err
+	}
+
+	if kind == LiveTokenKindActivity {
+		_, err := mysqlDB.Exec(
+			"DELETE FROM `live_tokens` WHERE `device_key`=? AND `kind`=? AND `id` NOT IN ("+
+				"SELECT `id` FROM (SELECT `id` FROM `live_tokens` WHERE `device_key`=? AND `kind`=? ORDER BY `updated_at` DESC, `id` DESC LIMIT ?) AS `keep_tokens`)",
+			deviceKey, kind, deviceKey, kind, maxLiveActivityTokens,
+		)
+		return err
+	}
+	return nil
+}
+
+// LiveTokensByKey returns all Live Activity tokens stored for a device.
+func (d *MySQL) LiveTokensByKey(deviceKey string) ([]LiveToken, error) {
+	rows, err := mysqlDB.Query("SELECT `device_key`, `token`, `kind`, `activity_id`, `updated_at` FROM `live_tokens` WHERE `device_key`=?", deviceKey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	tokens := make([]LiveToken, 0)
+	for rows.Next() {
+		var t LiveToken
+		if err := rows.Scan(&t.DeviceKey, &t.Token, &t.Kind, &t.ActivityID, &t.UpdatedAt); err != nil {
+			return nil, err
+		}
+		tokens = append(tokens, t)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	sortLiveTokens(tokens)
+	return tokens, nil
+}
+
+// DeleteLiveToken deletes a specific token for a device regardless of kind.
+func (d *MySQL) DeleteLiveToken(deviceKey, token string) error {
+	_, err := mysqlDB.Exec("DELETE FROM `live_tokens` WHERE `device_key`=? AND `token`=?", deviceKey, token)
+	return err
+}
+
+// DeleteLiveTokensByKey deletes tokens of a given kind for a device; empty kind deletes all kinds.
+func (d *MySQL) DeleteLiveTokensByKey(deviceKey, kind string) error {
+	if kind == "" {
+		_, err := mysqlDB.Exec("DELETE FROM `live_tokens` WHERE `device_key`=?", deviceKey)
+		return err
+	}
+	_, err := mysqlDB.Exec("DELETE FROM `live_tokens` WHERE `device_key`=? AND `kind`=?", deviceKey, kind)
 	return err
 }
 
