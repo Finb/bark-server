@@ -120,9 +120,8 @@ func Push(msg *PushMessage) (code int, err error) {
 			AlertBody(msg.Body).
 			Sound(msg.Sound).
 			Category("myNotificationCategory")
-		group, exist := msg.ExtParams["group"]
-		if exist {
-			pl = pl.ThreadID(group.(string))
+		if group, ok := msg.ExtParams["group"].(string); ok {
+			pl = pl.ThreadID(group)
 		}
 	}
 
